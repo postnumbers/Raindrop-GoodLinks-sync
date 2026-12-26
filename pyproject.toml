@@ -1,6 +1,6 @@
 [project]
 name = "raindrop-goodlinks-sync"
-version = "0.3.0"
+version = "0.3.1"
 description = "synchronizes bookmarks in Raindrop and GoodLinks; synchronizes unread bookmarks in GoodLinks with bookmarks with a *_readlater* tag in Raindrop"
 readme = "README.md"
 license = "MIT"
