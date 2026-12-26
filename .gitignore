@@ -1,0 +1,26 @@
+# Python environment (the scheduled sync runs from .venv, so don't delete it)
+.venv/
+__pycache__/
+*.py[cod]
+build/
+dist/
+*.egg-info/
+
+# macOS and editor files
+.DS_Store
+.idea/
+.vscode/
+
+# Personal data: logs, dry runs, sync records and library backups
+*.log
+dry*.txt
+state.json
+library.json
+backup-*.json
+full-backup-*.json
+*.tmp
+lock
+
+# Secrets
+.env
+.env.*

@@ -1,0 +1,39 @@
+# Changelog
+
+Changes in how the sync behaves, newest first. The format is based on
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), grouped by date.
+
+## 2026-12-26
+
+### Added
+
+- Full two-way sync: every bookmark, read or unread, is now in both apps.
+- Tags sync both ways. The first match gives both apps the union; after that, adding
+  or removing a tag in one app does the same in the other. Upper and lower case
+  count as the same tag.
+- Links marked unread in GoodLinks get the `_readlater` tag in Raindrop, even if they
+  were only ever saved in GoodLinks. The tag is never created in GoodLinks.
+- A sync that would delete more than 25 bookmarks, or mark more than 25 as read, stops
+  and sends a notification. `--force` overrides this.
+- Both libraries are saved to a backup file before the first full sync.
+
+### Changed
+
+- The Raindrop tag for unread bookmarks is `_readlater` instead of `unread`.
+- Deleting a bookmark in one app moves it to the Trash in the other. Before, it only
+  cleared the unread status. If an app has several copies of a bookmark, this happens
+  once the last one is gone.
+- Bookmarks on `api.raindrop.io`, including files uploaded to Raindrop, are skipped.
+
+### Fixed
+
+- Adding a sub-tag such as `fonts/sans` in GoodLinks, which then drops `fonts`, no longer
+  removes `fonts` in Raindrop.
+- Old pages that now redirect to the same address each keep their own GoodLinks link.
+
+## 2026-12-25
+
+### Added
+
+- First version: Raindrop bookmarks tagged `unread` are added to GoodLinks as unread, and
+  marking them read or unread syncs both ways, every 5 minutes.
