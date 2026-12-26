@@ -1,7 +1,7 @@
 [project]
 name = "raindrop-goodlinks-sync"
 version = "0.2.0"
-description = "Add your description here"
+description = "synchronizes bookmarks in Raindrop and GoodLinks; synchronizes unread bookmarks in GoodLinks with bookmarks with a *_readlater* tag in Raindrop"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
