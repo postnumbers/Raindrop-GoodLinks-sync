@@ -4,6 +4,17 @@ Changes in how the sync behaves, newest first. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-26
+
+### Added
+
+- Articles favorited in News Explorer are added to Raindrop, in Unsorted and tagged only
+  `_readlater`, and to GoodLinks as unread without tags. If a favorite is already
+  bookmarked, it becomes unread in both apps and keeps its tags and collection. This
+  happens once per favorite, and nothing is ever changed in News Explorer. It needs the
+  "News Explorer Favorites" shortcut.
+- GoodLinks and News Explorer are opened in the background before a sync if they aren't open.
+
 ## [0.2.0] - 2026-12-26
 
 ### Added

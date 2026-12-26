@@ -90,10 +90,33 @@ class T(unittest.TestCase):
     def setUp(self):
         w.rd, w.gl, w.writes, w.rcalls, w.stale, w.short, w.gdown, w.limit429, w.post_returns, w.hidden = {}, {}, [], 0, None, 0, False, 0, True, set()
         self.dir = tempfile.mkdtemp()
+        self.favs(); self.apps("GoodLinks", "News Explorer")
+    def apps(self, *running):
+        """Stand-ins for pgrep and open. Opened apps are listed in the file "opened"."""
+        for name, code in (("osascript", f"open({os.path.join(self.dir, 'notified')!r}, 'a').write(sys.argv[-1] + chr(10))"),  # never notify the real user
+                           ("pgrep", f"sys.exit(sys.argv[-1] not in {running!r})"),
+                           ("open", f"open({os.path.join(self.dir, 'opened')!r}, 'a').write(' '.join(sys.argv[1:]) + chr(10))")):
+            with open(os.path.join(self.dir, name), "w") as f: f.write(f"#!{sys.executable}\nimport sys\n{code}\n")
+            os.chmod(os.path.join(self.dir, name), 0o755)
+    def opened(self):
+        p = os.path.join(self.dir, "opened")
+        if not os.path.exists(p): return []
+        with open(p) as f: lines = f.read().splitlines()
+        os.remove(p); return lines
+    def favs(self, *urls, raw=None, installed=True):
+        """A stand-in for the shortcuts command, listing these favorites."""
+        items = ["BEGIN\n", *(f"FAVORITE\tYes\t{u}\tT {u}" for u in urls), "\nEND"]
+        self.cmd = os.path.join(self.dir, "shortcuts")
+        with open(self.cmd, "w") as f:
+            f.write(f"#!{sys.executable}\nimport sys\nif sys.argv[1] == 'list': print({'News Explorer Favorites' if installed else 'Other'!r})\n"
+                    f"import os; out = sys.argv[1] == 'run' and sys.argv[sys.argv.index('--output-path') + 1]\n"
+                    f"if sys.argv[1] == 'run' and {raw is not None}: open(out, 'w').write({raw!r})\n"
+                    f"elif sys.argv[1] == 'run':\n    os.mkdir(out)\n    for i, t in enumerate({items!r}): open(f'{{out}}/{{i}}.txt', 'w').write(t)\n")
+        os.chmod(self.cmd, 0o755)
     def run_(self, *a, code=0, **env):
         w.writes.clear(); w.rcalls = 0
         r = subprocess.run([sys.executable, SCRIPT, *a], capture_output=True, text=True,
-            env={**os.environ, "RAINDROP_API": B+"/r", "GOODLINKS_API": B+"/g", "RAINDROP_TOKEN": "t", "GOODLINKS_TOKEN": "t", "RGS_DATA_DIR": self.dir, **env})
+            env={**os.environ, "RAINDROP_API": B+"/r", "GOODLINKS_API": B+"/g", "RAINDROP_TOKEN": "t", "GOODLINKS_TOKEN": "t", "RGS_DATA_DIR": self.dir, "SHORTCUTS_COMMAND": self.cmd, "OSASCRIPT_COMMAND": self.dir+"/osascript", "PGREP_COMMAND": self.dir+"/pgrep", "OPEN_COMMAND": self.dir+"/open", "RGS_STARTUP_SECONDS": "0", **env})
         self.assertEqual(r.returncode, code, r.stdout + r.stderr); self.assertNotIn("Traceback", r.stderr)
         return r.stdout + r.stderr
     def stable(self): self.run_(); self.assertEqual(w.writes, [])
@@ -182,16 +205,66 @@ class T(unittest.TestCase):
     def test_unlisted_new_link_is_no_delete(self):
         d = rd("https://a"); w.hidden = {"https://a"}; self.run_(); self.run_(); self.assertFalse(d["removed"])
         w.hidden = set(); self.run_(); self.stable(); self.assertEqual(len(w.gl), 1)
+    # --- News Explorer favorites
+    def test_new_favorite_added_to_both(self):
+        self.favs("https://f"); self.assertIn("2 changes would", self.run_("--dry-run")); self.assertEqual(w.writes, [])
+        self.run_(); d, = w.rd.values(); l, = w.gl.values()
+        self.assertEqual((d["link"], d["tags"], d["title"]), ("https://f", ["_readlater"], "T https://f")); self.assertEqual(d["collection"], {"$id": -1})
+        self.assertIsNone(l["readAt"]); self.assertFalse(l["tags"]); self.stable()
+    def test_favorite_applied_once(self):
+        self.favs("https://f"); self.run_(); l = find("https://f"); l["readAt"] = "n"; self.run_()
+        self.assertEqual(w.rd["1"]["tags"], []); self.assertEqual(l["readAt"], "n"); self.stable()
+        self.favs(); self.stable(); self.favs("https://f"); self.stable()  # an empty list isn't trusted
+        self.favs("https://g"); self.run_(); self.assertEqual(l["readAt"], "n"); self.assertFalse(w.rd["1"]["removed"])
+        self.favs("https://f", "https://g"); self.run_(); self.assertIsNone(l["readAt"]); self.stable()  # favorited again
+    def test_deleted_favorite_stays_deleted(self):
+        self.favs("https://f"); self.run_(); find("https://f")["trash"] = True; self.run_()
+        self.assertTrue(w.rd["1"]["removed"]); self.stable(); self.assertEqual(len(w.rd), 1)
+    def test_favorite_marks_existing_unread(self):
+        d, l = self.pair("https://a", "x"); d["collection"] = {"$id": 7}; self.assertTrue(l["readAt"])
+        rd("https://b", "y"); gl("https://c", "old", ["z"]); self.favs("http://www.a/?utm_source=q", "https://b", "https://c"); self.run_()
+        self.assertEqual((d["tags"], d["collection"]), (["x", "_readlater"], {"$id": 7})); self.assertIsNone(l["readAt"]); self.assertEqual(l["tags"], ["x"])
+        self.assertEqual((len(w.rd), len(w.gl)), (3, 3))
+        for u, t in (("https://b", "y"), ("https://c", "z")):
+            self.assertIsNone(find(u)["readAt"]); self.assertEqual(find(u)["tags"], [t])
+            self.assertEqual([k["tags"] for k in w.rd.values() if k["link"] == u], [[t, "_readlater"]])
+        self.stable()
+    def test_favorite_goodlinks_knows_by_other_address(self):
+        self.pair("https://a", "x"); self.favs("https://a?ref=1"); self.run_(); self.run_()
+        self.assertEqual(len(w.gl), 1); self.assertIsNone(find("https://a")["readAt"]); self.stable()
+    def test_favorite_interrupted_then_retried(self):
+        self.favs("https://f"); w.hidden = {"https://f"}; self.run_(); w.hidden = set(); self.run_()
+        self.assertEqual((len(w.rd), len(w.gl)), (1, 1)); self.stable()
+    def test_favorites_problem_never_stops_sync(self):
+        for n, raw in enumerate(("", "BEGIN\nFAVORITE\tYes\thttps://f\tT", "BEGIN\nFAVORITE\tNo\thttps://f\tT\nEND")):
+            rd(f"https://{n}"); self.favs(raw=raw); self.assertIn("without them", self.run_())
+            self.assertIsNotNone(find(f"https://{n}")); self.assertIsNone(find("https://f"))
+        self.assertEqual(self.run_("--scheduled"), "")
+        self.favs(raw="odd"); w.gdown = True; self.assertIn("without them", self.run_("--scheduled")); self.assertEqual(self.run_("--scheduled"), ""); w.gdown = False
+        self.favs("https://f", installed=False); self.assertNotIn("without them", self.run_()); self.assertIsNone(find("https://f"))
+    def test_closed_apps_are_opened(self):
+        rd("https://a"); self.run_(); self.assertEqual(self.opened(), [])
+        self.apps("News Explorer"); self.run_(); self.assertEqual(self.opened(), ["-g -j -a GoodLinks"])
+        self.apps("GoodLinks"); self.run_("--scheduled"); self.assertEqual(self.opened(), ["-g -j -a News Explorer"])
+        self.favs(installed=False); self.run_(); self.assertEqual(self.opened(), [])
+    def test_waits_for_goodlinks_to_start(self):
+        rd("https://a"); self.apps(); w.gdown = True
+        threading.Timer(2, lambda: setattr(w, "gdown", False)).start()
+        self.run_(); self.assertIsNotNone(find("https://a"))
+    def test_odd_favorites(self):
+        self.favs(raw="BEGIN\nFAVORITE\tYes\thttps://f\tTwo\nlines\nFAVORITE\tYes\t\tNo address\nFAVORITE\tYes\thttps://f/\tSame\nEND")
+        self.run_(); self.assertEqual((len(w.rd), len(w.gl)), (1, 1)); self.stable()
     # --- safety
     def test_dry_run(self):
         rd("https://a", "_readlater"); self.assertIn("1 change would", self.run_("--dry-run")); self.assertEqual(w.writes, [])
-        self.assertFalse([f for f in os.listdir(self.dir) if f != "lock"])
+        self.assertFalse([f for f in os.listdir(self.dir) if f not in ("lock", "shortcuts", "pgrep", "open", "osascript")])
     def test_outages(self):
         d, l = self.pair(); w.gdown = True; self.run_(code=1); self.assertEqual(w.writes, [])
         self.assertEqual(self.run_("--scheduled"), ""); w.gdown = False
         w.short = 1; self.run_(code=1); self.assertEqual(w.writes, []); w.short = 0
         self.run_(code=1, GOODLINKS_API="http://127.0.0.1:1"); self.assertEqual(w.writes, [])
         self.assertIn("token", self.run_("--scheduled", code=1, RAINDROP_TOKEN="bad"))
+        with open(os.path.join(self.dir, "notified")) as f: self.assertIn("Raindrop rejected the API token", f.read())
         self.assertEqual(self.run_("--scheduled", code=1, RAINDROP_TOKEN="bad"), ""); self.stable()
     def test_mass_delete_refused(self):
         for i in range(120): rd(f"https://a/{i}", "x")
