@@ -1,9 +1,10 @@
 # Changelog
 
 Changes in how the sync behaves, newest first. The format is based on
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), grouped by date.
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## 2026-12-26
+## [0.2.0] - 2026-12-26
 
 ### Added
 
@@ -31,7 +32,7 @@ Changes in how the sync behaves, newest first. The format is based on
   removes `fonts` in Raindrop.
 - Old pages that now redirect to the same address each keep their own GoodLinks link.
 
-## 2026-12-25
+## [0.1.0] - 2026-12-25
 
 ### Added
 
